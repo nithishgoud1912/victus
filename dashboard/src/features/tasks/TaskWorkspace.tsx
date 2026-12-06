@@ -11,7 +11,7 @@ import { HealthPanel } from '../health/HealthPanel'
 import { ApprovalPanel } from '../approvals/ApprovalPanel'
 import { TaskResult } from './TaskResult'
 import { TaskTimeline } from './TaskTimeline'
-import { mergeEvents, parseEvent, type TaskEvent } from './events'
+import { consumeEventFrames, mergeEvents, parseEvent, type TaskEvent } from './events'
 export function TaskWorkspace({ health, onRefresh }: { health: HealthResponse; onRefresh: () => void }) {
  const [capabilities,setCapabilities]=useState<WorkflowCapabilities|null>(null); const [capabilityError,setCapabilityError]=useState('')
  useEffect(()=>{const abort=new AbortController();async function load(){try{const value=await apiRequest('GET /api/workflows/capabilities',{signal:abort.signal});if(!abort.signal.aborted){setCapabilities(value);setCapabilityError('')}}catch(e){if(!abort.signal.aborted){setCapabilities(null);setCapabilityError(e instanceof Error?e.message:'Checklist availability unavailable')}}}void load();const timer=setInterval(()=>void load(),5000);return()=>{abort.abort();clearInterval(timer)}},[health.stopped])
@@ -20,8 +20,8 @@ export function TaskWorkspace({ health, onRefresh }: { health: HealthResponse; o
  async function snapshot(id:string){const task=await apiRequest('GET /api/tasks/{task_id}',{path:{task_id:id},signal:abort.signal});if(!abort.signal.aborted){setTasks(old=>({...old,[id]:task}));if(task.approval_id)setApprovals(old=>old.includes(task.approval_id!)?old:[...old,task.approval_id!])}}
  async function connect(){ try {
  const response=await apiRequest('GET /api/events',{response:'stream',query:{cursor},signal:abort.signal}); if(!response.body)throw new Error('Event stream unavailable'); setError(''); reader=response.body.pipeThrough(new TextDecoderStream()).getReader(); let buffer=''
- while(!abort.signal.aborted){const chunk=await reader.read();if(chunk.done)break;buffer+=chunk.value.replace(/\r\n/g,'\n');let boundary:number
- while((boundary=buffer.indexOf('\n\n'))>=0){const frame=buffer.slice(0,boundary);buffer=buffer.slice(boundary+2);const e=parseEvent(frame);if(!e)continue
+ while(!abort.signal.aborted){const chunk=await reader.read();if(chunk.done)break;const {frames,remainder}=consumeEventFrames(buffer+chunk.value);buffer=remainder
+ for(const frame of frames){const e=parseEvent(frame);if(!e)continue
  if(e.event_type!=='task.snapshot' && e.event_id<=cursor)continue
  // Refresh authoritative state on every event, including replay snapshots.
  await snapshot(e.task_id)
