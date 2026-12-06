@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "victus-voice"
+version = "0.1.0"
+description = "A local Windows voice drafting and command review app"
+requires-python = ">=3.11,<3.14"
+dependencies = []
+
+[project.optional-dependencies]
+voice = ["faster-whisper==1.2.1", "sounddevice==0.5.3", "numpy>=1.26,<3"]
+
+[project.scripts]
+victus-voice = "victus_voice.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
